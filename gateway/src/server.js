@@ -1,12 +1,22 @@
 import http from "node:http";
 import { WebSocketServer } from "ws";
 import { jwtVerify } from "jose";
+import Redis from "ioredis";
 
 const PORT = Number(process.env.GATEWAY_PORT || 8081);
 const JWT_SECRET = new TextEncoder().encode(
   process.env.GATEWAY_JWT_SECRET || "poc1-gateway-jwt-secret",
 );
 const REPORT_URL = process.env.DJANGO_REPORT_URL || "http://backend:8000/api/gateway/report/";
+const REDIS_URL = process.env.REDIS_URL || "";
+
+let redis = null;
+if (REDIS_URL) {
+  redis = new Redis(REDIS_URL, { maxRetriesPerRequest: 3 });
+  redis.on("error", (err) => console.error("Redis error:", err.message));
+  redis.on("connect", () => console.log(`poc1-gateway connected to Redis Streams at ${REDIS_URL}`));
+}
+
 
 /** POC1 header constants (mirrored from frontend protocol.ts) */
 const MAGIC = 0x31504f43;
@@ -273,7 +283,28 @@ wss.on("connection", async (ws, req) => {
 
     broadcastToAdmins(buf);
 
+    if (redis && ws.streamId) {
+      void redis.xadd(
+        `stream:frames:${ws.streamId}`,
+        "MAXLEN",
+        "~",
+        "500",
+        "*",
+        "seq",
+        String(header.seq),
+        "msgType",
+        String(header.msgType),
+        "isKeyframe",
+        header.isKeyframe ? "1" : "0",
+        "isConfig",
+        header.isConfig ? "1" : "0",
+        "payload",
+        buf.toString("base64"),
+      ).catch(() => undefined);
+    }
+
     if (METRICS.publishFrames % 120 === 0) {
+
       void reportToDjango(ws.streamId, stream.seq, {
         bytes: stream.bytes,
         publish_frames: METRICS.publishFrames,

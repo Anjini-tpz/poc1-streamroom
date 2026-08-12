@@ -8,7 +8,9 @@
     "dev": "node --watch src/server.js"
   },
   "dependencies": {
+    "ioredis": "^5.4.1",
     "jose": "^5.9.6",
     "ws": "^8.18.0"
   }
 }
+

@@ -31,8 +31,24 @@ services:
       GATEWAY_PORT: 8081
       GATEWAY_JWT_SECRET: ${GATEWAY_JWT_SECRET:-poc1-gateway-jwt-secret}
       DJANGO_REPORT_URL: http://backend:8000/api/gateway/report/
+      REDIS_URL: redis://redis:6379
     depends_on:
       - backend
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+
+  ai-worker:
+    build: ./ai-worker
+    environment:
+      REDIS_URL: redis://redis:6379
+      DJANGO_REPORT_URL: http://backend:8000/api/gateway/report/
+      DJANGO_LIST_URL: http://backend:8000/api/streams/list/?status=live
+    depends_on:
+      - backend
+      - redis
 
   frontend:
     build: ./frontend
@@ -52,3 +68,4 @@ services:
 
 volumes:
   pgdata:
+

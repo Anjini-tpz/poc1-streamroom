@@ -1,10 +1,10 @@
 # POC1 Streaming — Deployment Structure
 
-Three stages: **local processes** (current), **Docker Compose + Caddy :443** (in repo), **full Kubernetes** (planned — not K3s).
+Three deployment stages: **local processes** (Vite dev proxy), **Docker Compose / Container Stack** (in repo), and **full Kubernetes** (planned).
 
-## A — Local (current)
+## A — Local Development
 
-No Docker. Vite is the edge proxy. SQLite for metadata.
+Vite is the edge proxy. SQLite for metadata.
 
 ```mermaid
 flowchart TB
@@ -29,18 +29,20 @@ flowchart TB
 
 Shared secret: `GATEWAY_JWT_SECRET` in `.env`. Certs: `./scripts/gen-dev-certs.sh` → `certs/app/`.
 
-## B — Docker Compose (repo target)
+## B — Docker Container Stack (Active Environment)
 
-Public ports **443 / 80 only**. Caddy terminates TLS and routes by path.
+Public ports **443 / 80** (or host mapped **8443 / 8080**). Caddy terminates TLS and routes by HTTP path.
 
 ```mermaid
 flowchart TB
   B[Browsers]
-  C[Caddy :443]
-  F[frontend nginx]
+  C[Caddy Edge TLS :443 / :8443]
+  F[frontend Nginx]
   D[backend Django]
   G[gateway WSS]
   P[(Postgres 16)]
+  R[(Redis 7 Streams)]
+  AI[ai-worker Pods]
 
   B --> C
   C -->|"/"| F
@@ -48,35 +50,42 @@ flowchart TB
   C -->|"/media"| G
   D --> P
   G -.->|"metrics report"| D
+  G -->|"XADD stream:frames:id"| R
+  AI -->|"Polls live streams"| D
+  AI -->|"1-to-1 XREAD"| R
+  AI -.->|"reports AI metrics"| D
 ```
 
-### Compose services (`docker-compose.yml`)
+### Microservices Container Matrix (`docker-compose.yml`)
 
-| Service | Image / build | Notes |
+| Container Service | Image / Build | Notes & Dependencies |
 |---|---|---|
-| `caddy` | `caddy:2.9-alpine` | Publishes `443:443`, `80:80` |
-| `frontend` | `./frontend` | Static nginx |
-| `backend` | `./backend` | Django; `DATABASE_URL` → Postgres |
-| `gateway` | `./gateway` | WSS `:8081` internal |
-| `db` | `postgres:16-alpine` | Volume `pgdata` |
+| `caddy` | `caddy:2.9-alpine` | Edge TLS reverse proxy (`8443:443`, `8080:80`) |
+| `frontend` | `./frontend` | Nginx static build of React TypeScript UI |
+| `backend` | `./backend` | Django REST Framework (`DATABASE_URL` → Postgres) |
+| `gateway` | `./gateway` | Node.js WSS media router (`REDIS_URL` → Redis) |
+| `db` | `postgres:16-alpine` | Metadata volume `pgdata` |
+| `redis` | `redis:7-alpine` | High-throughput Redis Streams media backbone |
+| `ai-worker` | `./ai-worker` | Dynamic 1-to-1 AI Pod stream consumer daemon |
 
-### Caddy routes (`deploy/Caddyfile`)
+### Caddy Routes ([`deploy/Caddyfile`](file:///home/vedya_test/vedya_release/poc1-streamroom/deploy/Caddyfile))
 
-| Path | Upstream |
-|---|---|
-| `/api/*` | `backend:8000` |
-| `/media*` | `gateway:8081` (WebSocket) |
-| `/` (default) | `frontend:80` |
+| Path | Upstream Container | Protocol |
+|---|---|---|
+| `/api/*` | `backend:8000` | HTTP/REST |
+| `/media*` | `gateway:8081` | WebSocket (WSS) |
+| `/` (default) | `frontend:80` | HTTP/HTML5 |
 
 ```bash
+# Start deployment stack
 ./scripts/gen-dev-certs.sh
-docker compose up --build
-# open https://localhost/
+cp -n .env.example .env
+docker compose up --build -d
 ```
 
-## C — Kubernetes (planned)
+## C — Kubernetes (Planned Architecture)
 
-Same logical units as Compose; edge is **Ingress** (TLS on :443). Orchestration target: **full Kubernetes**, not K3s.
+Same logical microservice units as Docker Compose; edge ingress handles TLS termination on `:443`.
 
 ```mermaid
 flowchart TB
@@ -85,7 +94,9 @@ flowchart TB
   F[frontend Deployment]
   D[backend Deployment]
   G[gateway Deployment]
-  P[(Postgres SVC or managed)]
+  P[(Postgres SVC or Managed)]
+  R[(Redis Cluster)]
+  AI[AI Worker Pod Consumer Pool]
 
   U --> I
   I -->|"/"| F
@@ -93,32 +104,26 @@ flowchart TB
   I -->|"/media"| G
   D --> P
   G -.->|"metrics"| D
+  G -->|"Streams"| R
+  AI -->|"1-to-1 KEDA Consumers"| R
 ```
 
-Notes for later:
+### Kubernetes Scaling & AI Pod Allocation Notes:
+- **KEDA (Kubernetes Event-driven Autoscaling)**: AI Worker Pods auto-scale 1-to-1 based on Redis Stream queue depth (`stream:frames:<stream_id>`).
+- **Session Affinity**: Gateway Deployment uses sticky WebSocket routing per `stream_id`.
+- **Zero Compute Starvation**: AI Pods implement **Smart Downsampling (10 FPS)** to ensure GPUs maintain sub-second AI inference latency.
 
-- Gateway may need session affinity / sticky WSS when scaled horizontally
-- NetworkPolicy / CNI choice drives full K8s vs lighter distros
-- Agones is orthogonal (not required for this POC media path)
-
-## Repo layout ↔ deploy units
+## Repo Layout & Deploy Units
 
 ```text
 poc1-streaming/
-  frontend/     → UI image (Compose) / Vite (local)
-  backend/      → Django image
-  gateway/      → Node WSS image
-  deploy/       → Caddyfile
-  certs/app/    → TLS material for local / Compose
+  frontend/     → Nginx UI image
+  backend/      → Django REST API image
+  gateway/      → Node WSS Media image
+  ai-worker/    → Dynamic 1-to-1 AI Worker Pod daemon image
+  deploy/       → Caddyfile configuration
+  certs/app/    → SAN TLS certificates for local / LAN / Compose
   docker-compose.yml
-  docs/FLOW.md  → runtime data-plane flow
-  docs/DEPLOY.md → this file
+  docs/FLOW.md  → Data-plane sequence diagrams & topology
+  docs/DEPLOY.md → Deployment structure (this file)
 ```
-
-## Control vs media (unchanged across stages)
-
-| Plane | Components | Owns |
-|---|---|---|
-| Control | Django + DB | Sessions, stream rows, JWT minting, sparse metrics |
-| Media | Gateway | Encoded VP8/Opus over WSS, keyframe cache, Admin fan-out |
-| Edge | Vite or Caddy/Ingress | Single public HTTPS entry; path routing |
