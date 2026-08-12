@@ -1,0 +1,34 @@
+# Cursor / IDE
+.cursor/
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.local
+!.env.example
+
+# Certs
+certs/**/*.pem
+*.pem
+*.key
+!certs/**/.gitkeep
+
+# Python
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+backend/db.sqlite3
+backend/staticfiles/
+backend/*.log
+
+# Node
+**/node_modules/
+frontend/dist/
+gateway/dist/
+*.tsbuildinfo
+
+# OS / logs
+.DS_Store
+logs/

@@ -1,0 +1,40 @@
+{
+  "apps": {
+    "http": {
+      "servers": {
+        "srv0": {
+          "listen": [":443"],
+          "routes": [
+            {
+              "match": [{ "path": ["/api*", "/api"] }],
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{ "dial": "backend:8000" }]
+                }
+              ]
+            },
+            {
+              "match": [{ "path": ["/media*", "/media"] }],
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{ "dial": "gateway:8081" }]
+                }
+              ]
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [{ "dial": "frontend:80" }]
+                }
+              ]
+            }
+          ],
+          "tls_connection_policies": [{}]
+        }
+      }
+    }
+  }
+}
