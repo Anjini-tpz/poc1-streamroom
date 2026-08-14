@@ -59,12 +59,25 @@ export class StreamPublisher {
     private wsUrl: string,
   ) {}
 
+  public onClose: ((clean: boolean) => void) | null = null;
+  public onMessage: ((data: string) => void) | null = null;
+
   async start() {
     assertWebCodecsSupport();
     this.stopped = false;
 
     this.ws = new WebSocket(this.wsUrl);
     this.ws.binaryType = "arraybuffer";
+    this.ws.onclose = (evt) => {
+      if (!this.stopped && this.onClose) {
+        this.onClose(evt.wasClean);
+      }
+    };
+    this.ws.onmessage = (evt) => {
+      if (typeof evt.data === "string" && this.onMessage) {
+        this.onMessage(evt.data);
+      }
+    };
     await new Promise<void>((resolve, reject) => {
       if (!this.ws) return reject(new Error("no ws"));
       this.ws.onopen = () => resolve();

@@ -18,4 +18,5 @@ for _ in range(60):
 sys.exit(1)
 PY
 python manage.py migrate --noinput
+python manage.py setup_roles 2>/dev/null || true
 exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60

@@ -4,8 +4,9 @@
 
 :443 {
 	tls /etc/caddy/certs/fullchain.pem /etc/caddy/certs/privkey.pem
+	log
 
-	handle /api/* {
+	handle /api* {
 		reverse_proxy backend:8000
 	}
 	handle /media* {

@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 from rest_framework import serializers
 
 from .models import Session, Stream
@@ -6,7 +7,7 @@ from .models import Session, Stream
 class SessionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Session
-        fields = ("id", "identity", "display_name", "role", "created_at")
+        fields = ("id", "user_id", "identity", "display_name", "role", "created_at")
         read_only_fields = fields
 
 

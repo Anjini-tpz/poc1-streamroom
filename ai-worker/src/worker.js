@@ -1,8 +1,11 @@
 import Redis from "ioredis";
+import WebSocket from "ws";
 
 const REDIS_URL = process.env.REDIS_URL || "redis://redis:6379";
 const DJANGO_LIST_URL = process.env.DJANGO_LIST_URL || "http://backend:8000/api/streams/list/?status=live";
 const DJANGO_REPORT_URL = process.env.DJANGO_REPORT_URL || "http://backend:8000/api/gateway/report/";
+const GATEWAY_WS_URL = process.env.GATEWAY_WS_URL || "ws://gateway:8081/media";
+const SERVICE_API_KEY = process.env.SERVICE_API_KEY || "";
 
 const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const activeWorkers = new Map();
@@ -11,7 +14,9 @@ console.log(`[ai-worker] Starting Pattern 2 Redis Stream AI Manager (Redis: ${RE
 
 async function fetchLiveStreams() {
   try {
-    const res = await fetch(DJANGO_LIST_URL);
+    const headers = {};
+    if (SERVICE_API_KEY) headers["X-Service-Key"] = SERVICE_API_KEY;
+    const res = await fetch(DJANGO_LIST_URL, { headers });
     if (!res.ok) return [];
     return await res.json();
   } catch (err) {
@@ -21,9 +26,11 @@ async function fetchLiveStreams() {
 
 async function reportAIMetrics(streamId, metrics) {
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (SERVICE_API_KEY) headers["X-Service-Key"] = SERVICE_API_KEY;
     await fetch(DJANGO_REPORT_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ stream_id: streamId, metrics: { ai_pod: metrics } }),
     });
   } catch {
@@ -36,6 +43,44 @@ async function startAIWorkerForStream(streamId, displayName) {
   console.log(`[ai-worker] Spawning dedicated 1-to-1 AI Pod worker for stream ${streamId} (${displayName})`);
   const workerState = { running: true, processed: 0, downsampledFps: 10, faces: 0 };
   activeWorkers.set(streamId, workerState);
+
+  // Connect AI Pod WSS telemetry stream to Gateway
+  let ws = null;
+  try {
+    ws = new WebSocket(`${GATEWAY_WS_URL}?token=service_ai_pod`);
+  } catch {
+    /* ignore */
+  }
+
+  let t_ms = 0;
+  const telemetryTimer = setInterval(() => {
+    if (!workerState.running) {
+      clearInterval(telemetryTimer);
+      if (ws && ws.readyState === 1) ws.close();
+      return;
+    }
+    t_ms += 40;
+    const speed = 1800 + Math.sin(t_ms / 350) * 950 + Math.sin(t_ms / 50) * 40;
+    const theta = (t_ms * 0.72) % 360;
+    const iu = Math.sin(t_ms / 90) * 18;
+    const iv = Math.sin(t_ms / 90 + (2 * Math.PI) / 3) * 18;
+    const iw = Math.sin(t_ms / 90 + (4 * Math.PI) / 3) * 18;
+
+    if (ws && ws.readyState === 1) {
+      ws.send(
+        JSON.stringify({
+          type: "motor_telemetry",
+          stream_id: streamId,
+          iu: Number(iu.toFixed(2)),
+          iv: Number(iv.toFixed(2)),
+          iw: Number(iw.toFixed(2)),
+          time: t_ms,
+          theta: Number(theta.toFixed(1)),
+          speed: Number(speed.toFixed(1)),
+        })
+      );
+    }
+  }, 40);
 
   let lastId = "0-0";
   let frameCounter = 0;

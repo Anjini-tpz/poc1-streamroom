@@ -1,12 +1,23 @@
 :root {
-  --ink: #0f1c1a;
-  --leaf: #1f7a5c;
-  --fog: #e8f0ee;
-  font-family: "DM Sans", system-ui, sans-serif;
+  --clay-base: #E9EBF3;
+  --clay-surface: #F5F6FB;
+  --clay-surface-sunken: #DFE1EC;
+  --ink: #2A2D3A;
+  --ink-muted: #6B7080;
+  --signal-blue: #5B7FEF;
+  --signal-violet: #8A6FEA;
+  --live-green: #3FAE7C;
+  --alert-coral: #E2685E;
+  --warn-amber: #E0A73E;
+
+  --shadow-clay-raised: 8px 8px 16px rgba(163, 168, 194, 0.45), -8px -8px 16px rgba(255, 255, 255, 0.85);
+  --shadow-clay-raised-hover: 10px 10px 20px rgba(163, 168, 194, 0.5), -10px -10px 20px rgba(255, 255, 255, 0.9);
+  --shadow-clay-sunken: inset 4px 4px 8px rgba(163, 168, 194, 0.4), inset -4px -4px 8px rgba(255, 255, 255, 0.7);
+  --shadow-clay-pill: 4px 4px 10px rgba(163, 168, 194, 0.35), -4px -4px 10px rgba(255, 255, 255, 0.8);
+
+  font-family: "Manrope", system-ui, sans-serif;
   color: var(--ink);
-  background:
-    radial-gradient(900px 500px at 10% -10%, #d7ebe3, transparent 55%),
-    linear-gradient(180deg, #f4f8f6, #e9f1ee);
+  background-color: var(--clay-base);
 }
 
 * {
@@ -16,50 +27,90 @@
 body {
   margin: 0;
   min-height: 100vh;
+  background-color: var(--clay-base);
+  color: var(--ink);
 }
 
-button,
-input,
-select {
-  font: inherit;
+h1, h2, h3, .font-display {
+  font-family: "Outfit", sans-serif;
+  letter-spacing: -0.02em;
 }
 
-.mono {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+.mono, code, pre {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
 }
 
+/* Clay Card Surface */
+.panel, .clay-card {
+  background: var(--clay-surface);
+  border-radius: 28px;
+  box-shadow: var(--shadow-clay-raised);
+  padding: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* Sunken Clay Well */
+.clay-well, input[type="text"], input[type="password"], input[type="email"], select {
+  background: var(--clay-surface-sunken);
+  box-shadow: var(--shadow-clay-sunken);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  padding: 0.75rem 1rem;
+  color: var(--ink);
+  outline: none;
+  font-family: "Manrope", sans-serif;
+  transition: all 120ms ease-out;
+}
+
+input:focus, select:focus {
+  border-color: var(--signal-blue);
+  box-shadow: var(--shadow-clay-sunken), 0 0 0 2px rgba(91, 127, 239, 0.3);
+}
+
+/* Clay Button Styles */
 .btn {
   border: 0;
-  border-radius: 8px;
-  background: var(--leaf);
+  border-radius: 18px;
+  background: var(--signal-blue);
   color: #fff;
-  padding: 0.65rem 1rem;
+  padding: 0.75rem 1.25rem;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--shadow-clay-raised);
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.btn:active {
+  box-shadow: var(--shadow-clay-sunken);
 }
 
 .btn.secondary {
-  background: #fff;
+  background: var(--clay-surface);
   color: var(--ink);
-  border: 1px solid rgba(15, 28, 26, 0.15);
+  box-shadow: var(--shadow-clay-raised);
+}
+
+.btn.violet {
+  background: var(--signal-violet);
+  color: #fff;
+}
+
+.btn.coral {
+  background: var(--alert-coral);
+  color: #fff;
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.6;
+  box-shadow: var(--shadow-clay-sunken);
   cursor: not-allowed;
-}
-
-.panel {
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(15, 28, 26, 0.08);
-  border-radius: 16px;
-  padding: 1.25rem;
 }
 
 .video-frame {
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  background: #0a1210;
-  border-radius: 12px;
+  background: #1e2230;
+  border-radius: 20px;
+  box-shadow: var(--shadow-clay-sunken);
 }

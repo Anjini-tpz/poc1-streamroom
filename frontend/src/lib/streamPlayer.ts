@@ -12,6 +12,7 @@ import {
 
 type PlayerCallbacks = {
   onSeq?: (seq: string) => void;
+  onAudioLevel?: (level: number) => void;
   onError?: (message: string) => void;
 };
 
@@ -22,6 +23,7 @@ export class StreamTilePlayer {
   private videoDecoder: VideoDecoder | null = null;
   private audioDecoder: AudioDecoder | null = null;
   private audioCtx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
   private config: StreamConfigPayload | null = null;
   private hasKeyframe = false;
   private closed = false;
@@ -29,10 +31,19 @@ export class StreamTilePlayer {
   private joinWall = Date.now();
   private nextAudioTime = 0;
 
+  public muted = true; // Default grid audio to muted to prevent noise overload
+
   constructor(
     private canvas: HTMLCanvasElement,
     private callbacks: PlayerCallbacks = {},
   ) {}
+
+  setMuted(muted: boolean) {
+    this.muted = muted;
+    if (this.gainNode) {
+      this.gainNode.gain.value = muted ? 0 : 1;
+    }
+  }
 
   handleBinary(buf: ArrayBuffer) {
     if (this.closed) return;
@@ -158,9 +169,27 @@ export class StreamTilePlayer {
       audioData.copyTo(plane, { planeIndex: ch, format: "f32-planar" });
       buffer.copyToChannel(plane, ch);
     }
+
+    if (!this.gainNode) {
+      this.gainNode = this.audioCtx.createGain();
+      this.gainNode.gain.value = this.muted ? 0 : 1;
+      this.gainNode.connect(this.audioCtx.destination);
+    }
+
+    // Calculate audio level (RMS) for visual meter
+    const plane0 = new Float32Array(frames);
+    buffer.copyToChannel(plane0, 0);
+    let sum = 0;
+    for (let i = 0; i < plane0.length; i += 8) {
+      sum += plane0[i] * plane0[i];
+    }
+    const rms = Math.sqrt(sum / (frames / 8));
+    const level = Math.min(1, rms * 5); // Level between 0 and 1
+    this.callbacks.onAudioLevel?.(level);
+
     const src = this.audioCtx.createBufferSource();
     src.buffer = buffer;
-    src.connect(this.audioCtx.destination);
+    src.connect(this.gainNode);
     const startAt = Math.max(this.audioCtx.currentTime + 0.02, this.nextAudioTime);
     src.start(startAt);
     this.nextAudioTime = startAt + buffer.duration;

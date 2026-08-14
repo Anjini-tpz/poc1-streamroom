@@ -4,9 +4,8 @@ import { jwtVerify } from "jose";
 import Redis from "ioredis";
 
 const PORT = Number(process.env.GATEWAY_PORT || 8081);
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.GATEWAY_JWT_SECRET || "poc1-gateway-jwt-secret",
-);
+const rawJwtSecret = process.env.GATEWAY_JWT_SECRET || "gateway-jwt-secret-poc1-streamroom-2026";
+const JWT_SECRET = new TextEncoder().encode(rawJwtSecret);
 const REPORT_URL = process.env.DJANGO_REPORT_URL || "http://backend:8000/api/gateway/report/";
 const REDIS_URL = process.env.REDIS_URL || "";
 
@@ -139,11 +138,15 @@ function replayStreamBootstrap(ws, stream) {
   }
 }
 
+const SERVICE_API_KEY = process.env.SERVICE_API_KEY || "";
+
 async function reportToDjango(streamId, lastSeq, metrics) {
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (SERVICE_API_KEY) headers["X-Service-Key"] = SERVICE_API_KEY;
     await fetch(REPORT_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ stream_id: streamId, last_seq: lastSeq, metrics }),
     });
   } catch {
@@ -236,6 +239,16 @@ wss.on("connection", async (ws, req) => {
           ws.send(JSON.stringify({ type: "subscribed", live: [...streams.keys()] }));
           for (const [, s] of streams) {
             replayStreamBootstrap(ws, s);
+          }
+        } else if (msg.type === "motor_telemetry") {
+          const payload = JSON.stringify(msg);
+          if (ws.streamId && streams.has(ws.streamId)) {
+            for (const pub of streams.get(ws.streamId).publishers) {
+              if (pub.readyState === 1) pub.send(payload);
+            }
+          }
+          for (const admin of admins) {
+            if (admin.readyState === 1) admin.send(payload);
           }
         }
       } catch {

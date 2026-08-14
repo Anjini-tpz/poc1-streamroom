@@ -1,7 +1,10 @@
+import { authApi, getCSRFToken } from "./auth";
+
 export type Role = "participant" | "admin";
 
 export type Session = {
   id: string;
+  user_id?: number;
   identity: string;
   display_name: string;
   role: Role;
@@ -20,14 +23,34 @@ export type Stream = {
   role: string;
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, isRetry = false): Promise<T> {
+  const method = (init?.method || "GET").toUpperCase();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> || {}),
+  };
+
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = getCSRFToken();
+    if (csrf) headers["X-CSRFToken"] = csrf;
+  }
+
   const res = await fetch(path, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
+    headers,
+    credentials: "include", // Send HttpOnly cookies
   });
+
+  if (res.status === 401 && !isRetry && !path.includes("/auth/")) {
+    try {
+      await authApi.refresh();
+      return await request<T>(path, init, true);
+    } catch {
+      window.location.href = "/login";
+      throw new Error("Session expired. Please log in again.");
+    }
+  }
+
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || res.statusText);
